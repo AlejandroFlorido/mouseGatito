@@ -1,0 +1,13 @@
+{
+  "id": "blanco",
+  "name": "Blanco",
+  "order": 2,
+  "body": "#ffffff",
+  "shade": "#e3e6ec",
+  "line": "#8b919c",
+  "outline": "#ffffff",
+  "eyeRing": "#4f9fd0",
+  "eyeFill": "#16202a",
+  "nose": "#f0a0a8",
+  "innerEar": "#f7cdd0"
+}

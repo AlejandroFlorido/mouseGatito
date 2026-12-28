@@ -1,0 +1,11 @@
+{
+  "id": "negro",
+  "name": "Negro",
+  "order": 1,
+  "body": "#060606",
+  "shade": "#000000",
+  "line": "#303030",
+  "outline": "#ffffff",
+  "eyeRing": "#d9a441",
+  "eyeFill": "#060606"
+}

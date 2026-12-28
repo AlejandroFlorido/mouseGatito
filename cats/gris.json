@@ -1,0 +1,14 @@
+{
+  "id": "gris",
+  "name": "Gris",
+  "order": 3,
+  "body": "#8d939c",
+  "shade": "#737983",
+  "line": "#555a63",
+  "outline": "#ffffff",
+  "eyeRing": "#f0d060",
+  "eyeFill": "#17191c",
+  "nose": "#4a4e56",
+  "innerEar": "#b9a3a8",
+  "stripes": "#646a74"
+}

@@ -1,0 +1,11 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'"><title>Mouse Gatito</title>
+<link rel="stylesheet" href="studio.css">
+<header><h1>Mouse Gatito</h1><div id="cats" class="seg" aria-label="Color"></div>
+<nav class="seg" id="tabs"><button data-tab="play">Jugar</button><button data-tab="sheet">Cuadros</button><button data-tab="mech">Mecanismo</button></nav></header>
+<main><canvas id="c"></canvas>
+<section id="mech" hidden><div id="anims" class="row"></div>
+<div class="row"><div id="dirs"></div><div class="col"><div class="row left"><button id="prev" aria-label="Cuadro anterior">‹</button><button id="pause">Pausa</button><button id="next" aria-label="Cuadro siguiente">›</button><span id="frame"></span></div>
+<input id="scrub" type="range" min="0" max="1" step="0.001" value="0" aria-label="Tiempo">
+<div class="row left" id="speeds"><button data-s="0.25">0.25x</button><button data-s="0.5">0.5x</button><button data-s="1">1x</button><button id="bones">Ver huesos</button></div></div></div></section>
+<p id="hint">Mueve el mouse. Click izquierdo, derecho y central: zarpazos. Rueda: rodar. Sacude el mouse: ronronea o se cae.</p></main>
+<script type="module" src="studio.js"></script></html>

@@ -1,0 +1,64 @@
+{
+  "name": "mouse-gatito",
+  "productName": "Mouse Gatito",
+  "version": "1.0.0",
+  "description": "Un gatito que acompaña a tu cursor en Windows y macOS",
+  "type": "module",
+  "main": "src/main/main.js",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "studio": "electron . --studio",
+    "test": "node --test tools/",
+    "dist:win": "electron-builder --win --publish never",
+    "dist:mac": "electron-builder --mac --publish never"
+  },
+  "build": {
+    "appId": "com.mousegatito.app",
+    "npmRebuild": false,
+    "files": [
+      "src/**",
+      "cats/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "src/main/cursor-helper.ps1",
+      "**/*.node"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "deleteAppDataOnUninstall": true,
+      "include": "build/installer.nsh"
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.entertainment",
+      "extendInfo": {
+        "LSUIElement": true
+      }
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "uiohook-napi": "^1.5.5"
+  }
+}

@@ -1,0 +1,14 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#e5e5e5}</style><canvas id="c"></canvas><script type="module">
+import { ANIMS, facing } from '../src/engine/animations.js'; import { drawCat } from '../src/engine/draw.js';
+window.render = (cat, items, cols, cw, ch, k, bones, bg) => {
+  const c = document.getElementById('c'), x = c.getContext('2d'); c.width = cols * cw; c.height = Math.ceil(items.length / cols) * ch;
+  if (bg) { x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height); }
+  items.forEach(([a, t, h = -135, cc], i) => {
+    const X = (i % cols) * cw, Y = Math.floor(i / cols) * ch;
+    x.setTransform(k, 0, 0, k, X + cw / 2, Y + ch * 0.86); const r = ANIMS[a].fn(t, facing(h)); drawCat(x, { pose: r.pose, fx: r.fx, heading: h, cat: cc ?? cat, bones });
+    x.setTransform(1, 0, 0, 1, X, Y); if (bg) { x.fillStyle = '#c00'; x.font = '11px sans-serif'; x.fillText(`${a} ${t} ${h}`, 4, 12); }
+  });
+  return c.toDataURL('image/png');
+};
+window.ready = true;
+</script>
