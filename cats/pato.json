@@ -1,0 +1,14 @@
+{
+  "id": "pato",
+  "name": "Pato",
+  "model": "duck",
+  "order": 4,
+  "body": "#ffffff",
+  "shade": "#d3dbe8",
+  "line": "#8b919c",
+  "outline": "#ffffff",
+  "eyeRing": "#000000",
+  "eyeFill": "#000000",
+  "beak": "#f79a1f",
+  "feet": "#f58a1c"
+}

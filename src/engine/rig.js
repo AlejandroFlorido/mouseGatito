@@ -1,10 +1,6 @@
 // Esqueleto 3D del gato y su proyección a 2D.
-// Ejes locales: x = hacia delante, y = izquierda del gato, z = arriba. Suelo en z = 0.
-export const PITCH = (25 * Math.PI) / 180;
-const CP = Math.cos(PITCH), SP = Math.sin(PITCH);
-const D = Math.PI / 180;
-export const lerp = (a, b, t) => a + (b - a) * t;
-export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+import { D, lerp, clamp, mix, rot, add, mul, view, onSphere, cheat } from './space.js';
+export { PITCH, lerp, clamp, mix } from './space.js';
 
 // Pose neutra: cualquier animación solo indica lo que cambia respecto de esto.
 export const REST = {
@@ -18,37 +14,10 @@ export const REST = {
   ear: 0, eye: 1, happy: 0, mouth: 0,
 };
 export const KEYS = Object.keys(REST);
-export const mix = (a, b, t) => {
-  const o = {};
-  for (const k of KEYS) o[k] = lerp(a[k], b[k], t);
-  return o;
-};
-
-function rot(v, yaw, pitch, roll) {
-  let [x, y, z] = v;
-  let c = Math.cos(roll * D), s = Math.sin(roll * D);
-  [y, z] = [y * c - z * s, y * s + z * c];
-  c = Math.cos(pitch * D); s = Math.sin(pitch * D);
-  [x, z] = [x * c - z * s, x * s + z * c]; // positivo = nariz arriba
-  c = Math.cos(yaw * D); s = Math.sin(yaw * D);
-  return [x * c - y * s, x * s + y * c, z];
-}
-const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
-const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 
 /** Convierte una pose + rumbo (grados; 180 = izquierda, -90 = hacia ti) en piezas listas para dibujar. */
 export function build(p, heading) {
-  // Columna flexible: cada punto gira en proporción a lo adelante o atrás que esté.
-  const curve = (x) => clamp(x / 45, -1.6, 1.6) * p.bend;
-  const world = (v) => {
-    const a = curve(v[0]) * D, c = Math.cos(a), s = Math.sin(a);
-    const r = rot([v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2] - p.pivot], p.yaw + heading, p.pitch, p.roll);
-    return [r[0], r[1], r[2] + p.pivot + p.z];
-  };
-  const dir = (v, x = 0) => rot(rot(v, curve(x), 0, 0), p.yaw + heading, p.pitch, p.roll);
-  const proj = (w) => [w[0], -w[2] * CP - w[1] * SP];
-  const near = (w) => -w[1] * CP + w[2] * SP;
-  const pt = (v, r) => { const w = world(v); return { w, s: proj(w), n: near(w), r }; };
+  const { world, dir, proj, near, pt } = view(p, heading);
 
   const chest = [p.cx, 0, p.cz], rump = [p.rx, 0, p.rz], head = [p.hx, p.hy, p.hz];
   const groups = [];
@@ -97,9 +66,7 @@ export function build(p, heading) {
   if (p.tl > 0.05) G('tail', [tail], tail[9].n);
 
   // Cabeza y orejas
-  // De tres cuartos, la cara se gira un poco hacia quien mira.
-  const toView = ((((-90 - heading - p.yaw + 180) % 360) + 360) % 360) - 180;
-  const hy = p.hyaw + (Math.abs(toView) < 90 ? Math.sin(2 * toView * D) * 13 * Math.cos(p.roll * D) : 0);
+  const hy = p.hyaw + cheat(p, heading);
   const hl = (v) => add(head, rot(v, hy, p.hpitch, p.hroll));
   const hd = (v) => dir(rot(v, hy, p.hpitch, p.hroll), p.hx);
   const R = 36;
@@ -113,13 +80,10 @@ export function build(p, heading) {
 
   // Punto sobre la cara: posición, tangentes y visibilidad
   const face = (yawDeg, pitchDeg, r = 37.5) => {
-    const a = yawDeg * D, b = pitchDeg * D;
-    const n = [Math.cos(b) * Math.cos(a), Math.cos(b) * Math.sin(a), Math.sin(b)];
-    const u = [-Math.sin(a), Math.cos(a), 0];
-    const v = [-Math.sin(b) * Math.cos(a), -Math.sin(b) * Math.sin(a), Math.cos(b)];
+    const { n, u, v } = onSphere(yawDeg, pitchDeg);
     const w = world(hl(add([1, 0, -1], mul(n, r))));
     return { s: proj(w), u: proj(hd(u)), v: proj(hd(v)), vis: near(hd(n)) };
   };
   groups.sort((a, b) => a.key - b.key);
-  return { groups, face, feet, spine, tail, ears, headPt: hw, dir, near, proj, world, pt, p, head: hl };
+  return { groups, face, feet, hit: { l: feet.fl, r: feet.fr }, top: ears[1][1], spine, tail, ears, headPt: hw, dir, near, proj, world, pt, p, head: hl };
 }

@@ -1,14 +1,21 @@
 import { Cat } from '../engine/cat.js';
-import { drawCat } from '../engine/draw.js';
+import { drawPet } from '../engine/draw.js';
+import { modelOf } from '../engine/models.js';
+import { Sounds } from '../engine/sound.js';
 
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 let st = await window.gatito.getState();
-const cat = new Cat({ scale: st.scale });
-window.gatito.onState((s) => { st = s; });
+const skin = () => st.cats.find((c) => c.id === st.cat) ?? st.cats[0];
+const cat = new Cat({ scale: st.scale, model: modelOf(skin()) });
+window.gatito.onState((s) => { st = s; cat.setModel(modelOf(skin())); });
+const sounds = new Sounds();
 window.gatito.onInput((type, v) => {
   if (type === 'pointer') cat.pointer(...v);
   else if (type === 'busy') cat.busy = v;
   else cat[type]?.(v);
+  // Apretar y soltar: tap, tap.
+  if (st.tapSound && (type === 'down' || type === 'up')) sounds.tap(v, type === 'up');
+  if (st.voiceSound && type === 'volume') sounds.voice(cat.model.voice, cat.ctx.meowSize);
 });
 
 const FOOT = 0.7; // altura de los pies dentro de la ventana
@@ -29,6 +36,6 @@ function frame(now) {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
   const k = st.scale * d;
   ctx.setTransform(k, 0, 0, k, (cat.x - x) * d, (cat.y - y) * d);
-  drawCat(ctx, { pose: cat.pose, fx: cat.fx, heading: cat.heading, cat: st.cats.find((c) => c.id === st.cat) ?? st.cats[0] });
+  drawPet(ctx, { pose: cat.pose, fx: cat.fx, heading: cat.heading, cat: skin() });
 }
 requestAnimationFrame(frame);

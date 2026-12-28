@@ -19,7 +19,7 @@ app.on('second-instance', () => setEnabled(true));
 // ---------- ajustes ----------
 const settingsFile = () => path.join(app.getPath('userData'), 'ajustes.json');
 const userCats = () => path.join(app.getPath('userData'), 'cats');
-let settings = { enabled: true, cat: 'negro', scale: 0.5, hideArrow: false, yarn: false };
+let settings = { enabled: true, cat: 'negro', scale: 0.5, hideArrow: false, yarn: false, tapSound: true, voiceSound: true };
 let cats = [];
 const readSettings = () => { try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* primera vez */ } };
 const save = () => fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
@@ -37,7 +37,7 @@ function makeOverlay() {
   overlay = new BrowserWindow({
     width: s, height: s, show: false, transparent: true, frame: false, resizable: false, movable: false, hasShadow: false,
     focusable: false, skipTaskbar: true, alwaysOnTop: true, fullscreenable: false, enableLargerThanScreen: true, backgroundColor: '#00000000',
-    webPreferences: { preload, backgroundThrottling: false },
+    webPreferences: { preload, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }, // la ventana nunca recibe clicks propios
   });
   overlay.setIgnoreMouseEvents(true); // los clicks siempre pasan a lo que hay debajo
   overlay.setAlwaysOnTop(true, 'screen-saver');
@@ -142,18 +142,19 @@ function openStudio() {
 
 function buildTray() {
   const set = (k, v) => { settings[k] = v; changed(); };
-  const login = app.getLoginItemSettings().openAtLogin;
+  const login = app.getLoginItemSettings().openAtLogin, label = { duck: 'Pato activado', dog: 'Perrito activado' }[cats.find((c) => c.id === settings.cat)?.model] ?? 'Gatito activado';
   tray.setToolTip(settings.enabled ? 'Mouse Gatito' : 'Mouse Gatito (desactivado)');
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: 'Gatito activado', type: 'checkbox', checked: settings.enabled, accelerator: HOTKEY, registerAccelerator: false, click: () => setEnabled(!settings.enabled) },
+    { label, type: 'checkbox', checked: settings.enabled, accelerator: HOTKEY, registerAccelerator: false, click: () => setEnabled(!settings.enabled) },
     { type: 'separator' },
-    { label: 'Color', submenu: [
+    { label: 'Mascota', submenu: [
       ...cats.map((c) => ({ label: c.name, type: 'radio', checked: c.id === settings.cat, click: () => set('cat', c.id) })),
       { type: 'separator' },
       { label: 'Agregar colores…', click: () => { fs.mkdirSync(userCats(), { recursive: true }); shell.openPath(userCats()); } },
       { label: 'Recargar colores', click: () => { cats = loadCats(path.join(ROOT, 'cats'), userCats()); changed(); } },
     ] },
     { label: 'Tamaño', submenu: [['Pequeño', 0.38], ['Mediano', 0.5], ['Grande', 0.75]].map(([label, v]) => ({ label, type: 'radio', checked: settings.scale === v, click: () => { settings.scale = v; if (overlay) { stop(); start(); } changed(); } })) },
+    { label: 'Sonidos', submenu: [['Clicks', 'tapSound'], ['Voz al cambiar el volumen', 'voiceSound']].map(([label, k]) => ({ label, type: 'checkbox', checked: settings[k], click: () => set(k, !settings[k]) })) },
     { label: 'Ovillo de lana', type: 'checkbox', checked: settings.yarn, click: () => { settings.yarn = !settings.yarn; settings.yarn && settings.enabled ? makeYarn() : closeYarn(); changed(); } },
     ...(WIN ? [{ label: 'Ocultar la flecha del mouse', type: 'checkbox', checked: settings.hideArrow, click: () => { settings.hideArrow = !settings.hideArrow; helper?.stdin.write(settings.hideArrow ? 'hide\n' : 'show\n'); if (overlay) settings.hideArrow ? makeDot() : closeDot(); changed(); } }] : []),
     { label: 'Ver animaciones…', click: openStudio },

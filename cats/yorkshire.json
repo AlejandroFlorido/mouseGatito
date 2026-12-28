@@ -1,0 +1,21 @@
+{
+  "id": "yorkshire",
+  "name": "Yorkshire",
+  "model": "dog",
+  "order": 5,
+  "body": "#8b919b",
+  "shade": "#686e78",
+  "light": "#b9bfc8",
+  "tan": "#dccdb4",
+  "tanShade": "#ab9a84",
+  "ear": "#85776c",
+  "line": "#55504d",
+  "outline": "#ffffff",
+  "eyeRing": "#141214",
+  "eyeFill": "#141214",
+  "nose": "#1b1a1c",
+  "tongue": "#e58a9b",
+  "collar": "#6d2436",
+  "collarStripe": "#f4eff0",
+  "spinner": "#4b5563"
+}

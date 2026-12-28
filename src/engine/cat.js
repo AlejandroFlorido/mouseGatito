@@ -1,7 +1,9 @@
-// Cerebro del gato: persigue al puntero con inercia y traduce el mouse en animaciones.
+// Cerebro de la mascota, igual para todos los modelos: persigue al puntero con inercia y traduce el mouse en animaciones.
 // Todo se mueve con resortes amortiguados: nunca hay saltos de posición, de rumbo ni de pose.
-import { ANIMS, facing, locomotion } from './animations.js';
-import { REST, KEYS, clamp } from './rig.js';
+// Cada modelo (ver models.js) aporta su pose neutra, sus animaciones y su vaivén.
+import { facing } from './motion.js';
+import { clamp } from './space.js';
+import { MODELS } from './models.js';
 
 export const TUNING = {
   chase: 12.5, dragChase: 32, turn: 13, maxTurn: 1000, reach: 74,
@@ -20,21 +22,27 @@ export function spring(s, target, w, dt) {
 }
 
 export class Cat {
-  constructor({ scale = 0.5, x = 0, y = 0 } = {}) {
+  constructor({ scale = 0.5, x = 0, y = 0, model = MODELS.cat } = {}) {
     Object.assign(this, {
       scale, px: { x, v: 0 }, py: { x, v: 0 }, ptr: null, now: 0, t: 0, anim: 'idle', ctx: {}, fx: {}, phase: 0,
       head: { x: -135, v: 0 }, target: -135, moving: false, still: 0, speed: 0, gait: 0,
       look: { x: 0, v: 0 }, nod: { x: 0, v: 0 }, bend: { x: 0, v: 0 }, tail: { x: 0, v: 0 }, lean: { x: 0, v: 0 }, lift: { x: 0, v: 0 },
       busy: false, held: false, dragging: false, dist: 0, rollAngle: 0, rollV: 0, lastWheel: -9,
       turns: [], dirX: 0, dirY: 0, accX: 0, accY: 0, fast: 0, cool: 0,
-      pose: { ...REST }, base: { ...REST }, vel: Object.fromEntries(KEYS.map((k) => [k, 0])), off: null, w: 20,
+      off: null, w: 20,
     });
-    this.py.x = y;
+    this.py.x = y; this.setModel(model);
+  }
+  /** Cambia de animal sin moverlo de su sitio. */
+  setModel(model) {
+    if (this.model === model) return;
+    const { REST } = model;
+    Object.assign(this, { model, keys: Object.keys(REST), tune: { ...TUNING, ...model.tuning }, pose: { ...REST }, base: { ...REST }, vel: Object.fromEntries(Object.keys(REST).map((k) => [k, 0])), off: null, pending: false, anim: 'idle', t: 0, fx: {} });
   }
   get x() { return this.px.x; }
   get y() { return this.py.x; }
   get heading() { return this.head.x; }
-  get oneShot() { return !ANIMS[this.anim].loop; }
+  get oneShot() { return !this.model.ANIMS[this.anim].loop; }
 
   /** blend = segundos aproximados que tarda en fundirse con la pose anterior, conservando su inercia. */
   play(anim, { restart = true, blend = 0.22, ctx } = {}) {
@@ -67,11 +75,11 @@ export class Cat {
       if (this[k] && s !== this[k]) this.turns.push({ at: this.now, k });
       this[k] = s;
     }
-    this.turns = this.turns.filter((q) => this.now - q.at < TUNING.shakeWindow);
+    this.turns = this.turns.filter((q) => this.now - q.at < this.tune.shakeWindow);
     this.fast += (Math.hypot(dx, dy) / dt - this.fast) * (1 - Math.exp(-dt * 7)); // rapidez, no velocidad neta
     const n = Math.max(...['dirX', 'dirY'].map((k) => this.turns.filter((q) => q.k === k).length));
-    if (n >= TUNING.shakeTurns && this.now > this.cool && !this.held) {
-      const hard = this.fast > TUNING.hardShake;
+    if (n >= this.tune.shakeTurns && this.now > this.cool && !this.held) {
+      const hard = this.fast > this.tune.hardShake;
       this.turns = []; this.cool = this.now + 2.8; this.still = 0;
       if (hard) this.target = Math.abs(wrap(this.target)) > 90 ? 180 : 0; // cae de lado, para que se le vea la cara
       this.play(hard ? 'spinFall' : 'purrTurn');
@@ -81,7 +89,7 @@ export class Cat {
   chase(dt) {
     const p = this.ptr ?? { x: this.x, y: this.y }, A = this.anim, S = this.scale;
     let gx = p.x - this.x, gy = p.y - this.y;
-    const flat = Math.hypot(gx, gy / GROUND), reach = TUNING.reach * S;
+    const flat = Math.hypot(gx, gy / GROUND), reach = this.tune.reach * S;
     this.far = flat / S;
     // Durante estas animaciones se queda en su sitio.
     const stay = A === 'lieDown' || A === 'sleep' || A === 'wakeUp' || A === 'spinFall' || A === 'purrTurn';
@@ -89,18 +97,18 @@ export class Cat {
     if (flat > reach * 1.3) this.going = true; else if (flat <= reach * 1.03) this.going = false;
     const go = !stay && (this.going || this.dragging), k = go ? Math.max(0, 1 - reach / (flat || 1)) : 0;
     gx *= k; gy *= k;
-    const w = this.dragging ? TUNING.dragChase : TUNING.chase, v0 = this.speed;
+    const w = this.dragging ? this.tune.dragChase : this.tune.chase, v0 = this.speed;
     spring(this.px, this.x + gx, w, dt); spring(this.py, this.y + gy, w, dt);
     this.speed = Math.hypot(this.px.v, this.py.v) / S;
-    this.moving = this.speed > TUNING.walk;
+    this.moving = this.speed > this.tune.walk;
 
     // Rumbo continuo: mezcla de hacia dónde va y hacia dónde quiere ir.
     if (go && Math.hypot(gx, gy) > 2 * S) this.target = this.angle(this.px.v * 0.6 + gx * w * 0.4, this.py.v * 0.6 + gy * w * 0.4);
     else if (!stay && !this.oneShot && this.still < 1 && flat > reach * 0.55 && A !== 'sit' && A !== 'loading') this.target = this.angle(p.x - this.x, p.y - this.y);
     let err = wrap(this.target - this.head.x);
     if (Math.abs(err) > 150 && Math.abs(this.head.v) > 40 && Math.sign(err) !== Math.sign(this.head.v)) err -= Math.sign(err) * 360; // no duda en las medias vueltas
-    spring(this.head, this.head.x + err, TUNING.turn, dt);
-    this.head.v = clamp(this.head.v, -TUNING.maxTurn, TUNING.maxTurn);
+    spring(this.head, this.head.x + err, this.tune.turn, dt);
+    this.head.v = clamp(this.head.v, -this.tune.maxTurn, this.tune.maxTurn);
 
     // Movimiento secundario: la cabeza va primero, la columna se curva y la cola llega tarde.
     const om = this.head.v, acc = clamp((this.speed - v0) / dt / 4500, -1, 1);
@@ -122,8 +130,8 @@ export class Cat {
 
   choose() {
     const A = this.anim, { moving, still } = this;
-    const loco = this.speed > TUNING.run ? 'run' : 'walk';
-    const active = this.oneShot && this.t < (A === 'meow' ? this.ctx.meowDur : ANIMS[A].dur);
+    const loco = this.speed > this.tune.run ? 'run' : 'walk';
+    const active = this.oneShot && this.t < (A === 'meow' ? this.ctx.meowDur : this.model.ANIMS[A].dur);
     const isLoco = A === 'walk' || A === 'run';
     if (this.dragging && A !== 'drag' && !(A === 'leftPaw' && this.t < 0.22)) return this.play('drag', { restart: false });
     if (A === 'drag') { if (!this.dragging) this.play(moving ? loco : 'idle', { blend: 0.3 }); return; }
@@ -137,8 +145,8 @@ export class Cat {
     if (moving || (this.going && isLoco)) { // caminar y correr comparten fase: el paso cambia sin costuras
       if (isLoco) this.anim = loco; else this.play(loco, { blend: 0.24 });
     } else if (this.busy) { this.face(); this.play('loading', { restart: false, blend: 0.4 }); }
-    else if (still > TUNING.lieAfter) { this.face(); this.play('lieDown', { blend: 0.4 }); }
-    else if (still > TUNING.sitAfter) { this.face(); this.play('sit', { restart: false, blend: 0.45 }); }
+    else if (still > this.tune.lieAfter) { this.face(); this.play('lieDown', { blend: 0.4 }); }
+    else if (still > this.tune.sitAfter) { this.face(); this.play('sit', { restart: false, blend: 0.45 }); }
     else this.play('idle', { restart: false, blend: 0.34 });
   }
 
@@ -147,17 +155,17 @@ export class Cat {
     const dx = this.accX, dy = this.accY; this.accX = this.accY = 0;
     const nudge = Math.hypot(dx, dy);
     this.shake(dx, dy, dt);
-    this.still = nudge > 0.5 || this.speed > TUNING.walk ? 0 : this.still + dt;
+    this.still = nudge > 0.5 || this.speed > this.tune.walk ? 0 : this.still + dt;
     if (this.held && nudge) { this.dist += nudge; if (this.dist > 14) this.dragging = true; }
     this.chase(dt);
     this.choose();
 
     this.rollV *= Math.exp(-dt * (this.now - this.lastWheel > 0.12 ? 5 : 1)); this.rollAngle += this.rollV * dt;
-    this.phase += dt * clamp(this.speed / 230, 0.7, 2.7);
-    this.gait += (smooth(TUNING.run * 0.65, TUNING.run * 1.7, this.speed) - this.gait) * (1 - Math.exp(-dt * 7));
+    this.phase += dt * this.model.cadence(this.speed);
+    this.gait += (smooth(this.tune.run * 0.65, this.tune.run * 1.7, this.speed) - this.gait) * (1 - Math.exp(-dt * 7));
     Object.assign(this.ctx, { moving: this.moving ? 1 : 0, rollAngle: this.rollAngle }, facing(this.heading));
     const loco = this.anim === 'walk' || this.anim === 'run';
-    const r = loco ? { pose: locomotion(this.phase, this.gait, clamp(this.speed / 130, 0.25, 1)) } : ANIMS[this.anim].fn(this.t, this.ctx);
+    const r = loco ? { pose: this.model.locomotion(this.phase, this.gait, clamp(this.speed / 130, 0.25, 1)) } : this.model.ANIMS[this.anim].fn(this.t, this.ctx);
     this.settle(r.pose, dt);
     this.fx = r.fx ?? {};
   }
@@ -166,10 +174,10 @@ export class Cat {
   settle(next, dt) {
     if (this.pending) {
       this.pending = false;
-      this.off = KEYS.map((k) => { let x = this.base[k] - next[k]; if (ANGLES.has(k)) x = wrap(x); return { x, v: ANGLES.has(k) ? clamp(this.vel[k], -400, 400) : this.vel[k] }; });
+      this.off = this.keys.map((k) => { let x = this.base[k] - next[k]; if (ANGLES.has(k)) x = wrap(x); return { x, v: ANGLES.has(k) ? clamp(this.vel[k], -400, 400) : this.vel[k] }; });
     }
     const out = {};
-    KEYS.forEach((k, i) => {
+    this.keys.forEach((k, i) => {
       let v = next[k];
       if (this.off) { spring(this.off[i], 0, this.w, dt); v += this.off[i].x; }
       let d = v - this.base[k]; if (ANGLES.has(k)) d = wrap(d);
@@ -178,9 +186,7 @@ export class Cat {
     if (this.off?.every((o) => Math.abs(o.x) < 0.01 && Math.abs(o.v) < 0.1)) this.off = null;
     this.base = out;
     const tiny = this.anim === 'roll' || this.anim === 'spinFall' ? 0 : 1, p = { ...out };
-    p.hyaw += this.look.x * tiny; p.hpitch += this.nod.x * tiny; p.bend += this.bend.x * tiny; p.tyc += this.tail.x; p.ty += this.tail.x * 0.35;
-    p.roll += this.lean.x * tiny; p.cz += this.lift.x * tiny; p.rz -= this.lift.x * 0.6 * tiny; p.hz += this.lift.x * 1.2 * tiny;
-    p.ear = clamp(p.ear + clamp(this.speed / 5200, 0, 0.3), 0, 1);
+    this.model.sway(p, this, tiny);
     this.pose = p;
   }
   /** Al descansar mira hacia el usuario, como en el video. */
