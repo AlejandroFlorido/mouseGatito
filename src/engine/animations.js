@@ -6,14 +6,17 @@ const ease = (t) => t * t * (3 - 2 * t);
 const sin = (x) => Math.sin(x * Math.PI * 2);
 const cos = (x) => Math.cos(x * Math.PI * 2);
 
-/** Fotogramas clave: [[segundo, pose], ...] */
+/** Fotogramas clave [[segundo, pose], ...] unidos con una curva cúbica monótona: no se detiene en cada uno ni se pasa de largo. */
 function kf(t, frames) {
+  const n = frames.length;
   if (t <= frames[0][0]) return frames[0][1];
-  for (let i = 1; i < frames.length; i++) {
-    const [t1, b] = frames[i], [t0, a] = frames[i - 1];
-    if (t <= t1) return mix(a, b, ease((t - t0) / (t1 - t0)));
-  }
-  return frames[frames.length - 1][1];
+  if (t >= frames[n - 1][0]) return frames[n - 1][1];
+  let i = 1; while (t > frames[i][0]) i++;
+  const [t0, a] = frames[i - 1], [t1, b] = frames[i], h = t1 - t0, u = (t - t0) / h, u2 = u * u, u3 = u2 * u, o = {};
+  const slope = (k, q) => (q < 1 || q >= n ? 0 : (frames[q][1][k] - frames[q - 1][1][k]) / (frames[q][0] - frames[q - 1][0]));
+  const tan = (k, q) => { const l = slope(k, q), g = slope(k, q + 1); return l * g <= 0 ? 0 : (2 * l * g) / (l + g); };
+  for (const k of KEYS) o[k] = (2 * u3 - 3 * u2 + 1) * a[k] + (u3 - 2 * u2 + u) * h * tan(k, i - 1) + (3 * u2 - 2 * u3) * b[k] + (u3 - u2) * h * tan(k, i);
+  return o;
 }
 const blink = (t) => { const m = t % 3.7; return m < 0.14 ? Math.abs(m - 0.07) / 0.07 : 1; };
 
@@ -49,26 +52,32 @@ const step = (ph, len, lift) => {
   ph = ((ph % 1) + 1) % 1;
   return ph < 0.5 ? [lerp(len, -len, ph * 2), 0] : [lerp(-len, len, ease(ph * 2 - 1)), Math.sin((ph - 0.5) * 2 * Math.PI) * lift];
 };
-function walk(t) {
-  const p = S(), c = t / 0.62;
-  for (const [k, off] of [['fl', 0], ['br', 0.05], ['fr', 0.5], ['bl', 0.55]]) {
-    const [x, z] = step(c + off, 17, 11);
+function walkPose(c, amp = 1) {
+  const p = S();
+  for (const [k, off] of [['fl', 0], ['br', 0.06], ['fr', 0.5], ['bl', 0.56]]) {
+    const [x, z] = step(c + off, 19 * amp, 12 * amp);
     p[k + 'x'] += x; p[k + 'z'] += z;
   }
-  p.cz += 1.6 * cos(c * 2); p.rz -= 1.6 * cos(c * 2); p.hz += 1.4 * sin(c * 2);
-  p.tp += 6 * sin(c); p.tc += 14 * cos(c); p.tyc = 14 * sin(c);
-  return { pose: p };
+  p.cz += 1.8 * cos(c * 2) * amp; p.rz -= 1.8 * cos(c * 2 + 0.1) * amp; p.hz += 1.6 * sin(c * 2 - 0.08) * amp; // la cabeza sigue al cuerpo
+  p.roll = 2.2 * sin(c) * amp; p.bend = 5 * sin(c + 0.1) * amp;
+  p.tp += 5 * sin(c - 0.1); p.tc += 12 * cos(c - 0.15); p.tyc = 16 * sin(c - 0.2);
+  return p;
 }
-function run(t) {
-  const c = t / 0.36, k = 0.5 + 0.5 * cos(c), up = Math.max(0, sin(c)); // k = 1 estirado, 0 recogido
-  const p = S({
-    z: 7 * up + 2, pitch: 7 * sin(c), cx: lerp(20, 32, k), rx: lerp(-22, -42, k), cz: 50, rz: 52,
-    hx: lerp(42, 54, k), hz: 90, hpitch: -4, tp: lerp(28, 14, k), tc: 14, tyc: 6 * sin(c),
-    flx: lerp(8, 70, k), frx: lerp(2, 58, k), blx: lerp(4, -66, k), brx: lerp(10, -56, k),
-    flz: 10 + 6 * k, frz: 10 + 4 * k, blz: 10 + 7 * k, brz: 10 + 5 * k,
+function runPose(c) {
+  // Galope: las patas traseras van algo por detrás de las delanteras y la espalda se arquea.
+  const k = 0.5 + 0.5 * cos(c), kb = 0.5 + 0.5 * cos(c - 0.07), up = 0.5 + 0.5 * sin(c);
+  const lift = (o) => 13 * Math.max(0, -sin(c + o)) ** 1.5;
+  return S({
+    z: 7 * up * up, pitch: 6 * sin(c + 0.08), sag: 5 * (1 - k) - 2, cx: lerp(20, 33, k), rx: lerp(-22, -43, kb), cz: 50, rz: 52,
+    hx: lerp(43, 55, k), hz: 90 + 2 * sin(c - 0.12), hpitch: -4 - 4 * sin(c), tp: 24 + 9 * cos(c - 0.2), tc: 14 + 10 * sin(c - 0.25), tyc: 6 * sin(c / 2),
+    flx: lerp(6, 72, k), frx: lerp(2, 60, 0.5 + 0.5 * cos(c - 0.05)), blx: lerp(6, -66, kb), brx: lerp(12, -56, 0.5 + 0.5 * cos(c - 0.12)),
+    flz: 10 + lift(0), frz: 10 + lift(0.05), blz: 10 + lift(0.42), brz: 10 + lift(0.47),
   });
-  return { pose: p };
 }
+/** Mezcla continua de paso a galope. g = 0 camina, 1 corre; amp = amplitud del paso al arrancar o frenar. */
+export const locomotion = (phase, g, amp = 1) => (g <= 0.001 ? walkPose(phase, amp) : g >= 0.999 ? runPose(phase) : mix(walkPose(phase, amp), runPose(phase), g));
+const walk = (t) => ({ pose: walkPose(t / 0.62) });
+const run = (t) => ({ pose: runPose(t / 0.36) });
 function idle(t) {
   const b = sin(t / 2.4);
   return { pose: S({ cz: 55 + b * 0.8, hz: 96 + b * 1.4, tc: 78 + 12 * sin(t / 1.9), tyc: 10 * sin(t / 2.7), eye: blink(t), hyaw: 5 * sin(t / 6.1) }) };
@@ -85,8 +94,8 @@ const SLEEPY = { ...LOAF, eye: 0 };
 const wakeUp = (t) => ({
   pose: kf(t, [
     [0, SLEEPY], [0.14, { ...LOAF, eye: 0.45 }], [0.28, LOAF], [0.5, LOAF],
-    [0.72, S({ cz: 40, rz: 42, hz: 72, tp: 20, tc: 10 })], [0.9, { ...STRETCH, eye: 0 }], [1.35, { ...STRETCH, eye: 0, tc: 100 }],
-    [1.6, S({ eye: 0.3 })], [1.7, S({ eye: 0.4, hroll: 12 })], [1.8, S({ eye: 0.4, hroll: -12 })], [1.9, S({ hroll: 8 })], [2.05, STAND],
+    [0.72, S({ cz: 40, rz: 42, hz: 72, tp: 20, tc: 10 })], [1.02, { ...STRETCH, eye: 0 }], [1.4, { ...STRETCH, eye: 0, tc: 98 }],
+    [1.6, S({ eye: 0.3 })], [1.72, S({ eye: 0.4, hroll: 12 })], [1.8, S({ eye: 0.4, hroll: -12 })], [1.9, S({ hroll: 8 })], [2.05, STAND],
   ]),
 });
 const stretch = (t) => ({ pose: kf(t, [[0, STAND], [0.28, STRETCH], [1.0, { ...STRETCH, tc: 45, tp: 62, flx: 86, frx: 86 }], [1.25, STRETCH], [1.5, STAND]]) });
@@ -123,7 +132,7 @@ const spinFall = (t, c) => {
   const sd = c.side ?? 1, B = { ...onBack(sd), yaw: 720 };
   return {
   pose: kf(t, [
-    [0, STAND], [0.55, S({ yaw: 720, hroll: 10, tp: 15, tc: 10 })], [0.74, S({ yaw: 720, roll: 90 * Math.sign(B.roll), z: 4, tp: 10, tc: 5, cz: 48, rz: 48, hz: 66, hx: 58, hpitch: -20 })],
+    [0, STAND], [0.55, S({ yaw: 720, hroll: 10, tp: 15, tc: 10 })], [0.74, S({ yaw: 720, roll: 90, z: 4, tp: 10, tc: 5, cz: 48, rz: 48, hz: 66, hx: 58, hpitch: -20 })],
     [0.92, B], [1.75, B], [1.98, S({ yaw: 720, roll: 40, cz: 42, rz: 42, hz: 76 })],
     [2.12, S({ yaw: 720, eye: 0.35 })], [2.2, S({ yaw: 720, eye: 0.35, hroll: 14 })], [2.3, S({ yaw: 720, eye: 0.35, hroll: -14 })], [2.4, S({ yaw: 720, eye: 0.6, hroll: 7 })], [2.55, S({ yaw: 720 })],
   ]),
@@ -158,7 +167,8 @@ export const ANIMS = {
 };
 /** Datos que algunas animaciones necesitan según hacia dónde mira el gato. */
 export function facing(heading) {
-  const toView = ((((-90 - heading + 180) % 360) + 360) % 360) - 180;
-  return { toView: Math.abs(toView) > 100 ? 0 : toView, sideways: Math.abs(Math.cos((heading * Math.PI) / 180)), side: Math.cos((heading * Math.PI) / 180) > 0 ? -1 : 1 };
+  const toView = ((((-90 - heading + 180) % 360) + 360) % 360) - 180, c = Math.cos((heading * Math.PI) / 180);
+  const back = clamp((130 - Math.abs(toView)) / 45, 0, 1); // de espaldas, el giro hacia el usuario se desvanece
+  return { toView: clamp(toView, -90, 90) * ease(back), sideways: Math.abs(c), side: clamp(-c * 4, -1, 1) };
 }
 export { KEYS };

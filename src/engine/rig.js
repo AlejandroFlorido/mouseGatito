@@ -14,7 +14,7 @@ export const REST = {
   flx: 34, fly: 14, flz: 10, frx: 34, fry: -14, frz: 10,
   blx: -38, bly: 15, blz: 10, brx: -38, bry: -15, brz: 10,
   leg: 1,
-  tp: 38, tc: 78, ty: 0, tyc: 0, tl: 1, tz: 0,
+  tp: 38, tc: 78, ty: 0, tyc: 0, tl: 1, tz: 0, bend: 0,
   ear: 0, eye: 1, happy: 0, mouth: 0,
 };
 export const KEYS = Object.keys(REST);
@@ -38,11 +38,14 @@ const mul = (a, k) => [a[0] * k, a[1] * k, a[2] * k];
 
 /** Convierte una pose + rumbo (grados; 180 = izquierda, -90 = hacia ti) en piezas listas para dibujar. */
 export function build(p, heading) {
+  // Columna flexible: cada punto gira en proporción a lo adelante o atrás que esté.
+  const curve = (x) => clamp(x / 45, -1.6, 1.6) * p.bend;
   const world = (v) => {
-    const r = rot([v[0], v[1], v[2] - p.pivot], p.yaw + heading, p.pitch, p.roll);
+    const a = curve(v[0]) * D, c = Math.cos(a), s = Math.sin(a);
+    const r = rot([v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2] - p.pivot], p.yaw + heading, p.pitch, p.roll);
     return [r[0], r[1], r[2] + p.pivot + p.z];
   };
-  const dir = (v) => rot(v, p.yaw + heading, p.pitch, p.roll);
+  const dir = (v, x = 0) => rot(rot(v, curve(x), 0, 0), p.yaw + heading, p.pitch, p.roll);
   const proj = (w) => [w[0], -w[2] * CP - w[1] * SP];
   const near = (w) => -w[1] * CP + w[2] * SP;
   const pt = (v, r) => { const w = world(v); return { w, s: proj(w), n: near(w), r }; };
@@ -98,12 +101,12 @@ export function build(p, heading) {
   const toView = ((((-90 - heading - p.yaw + 180) % 360) + 360) % 360) - 180;
   const hy = p.hyaw + (Math.abs(toView) < 90 ? Math.sin(2 * toView * D) * 13 * Math.cos(p.roll * D) : 0);
   const hl = (v) => add(head, rot(v, hy, p.hpitch, p.hroll));
-  const hd = (v) => dir(rot(v, hy, p.hpitch, p.hroll));
+  const hd = (v) => dir(rot(v, hy, p.hpitch, p.hroll), p.hx);
   const R = 36;
   const skull = [pt(hl([-2, 0, 3]), R - 1), pt(hl([6, 0, -5]), 31)];
   const ears = [1, -1].map((s) => [
     pt(hl([-3 - p.ear * 3, s * 14, 13]), 22.5),
-    pt(hl([-3 - p.ear * 20, s * (25 + p.ear * 12), 66 - p.ear * 14]), 2.6),
+    pt(hl([-3 - p.ear * 20, s * (25 + p.ear * 12), 66 - p.ear * 14]), 3.4),
   ]);
   const hw = pt(head, R);
   G('head', [skull, ...ears], hw.n + 14);

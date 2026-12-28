@@ -7,5 +7,8 @@
   "line": "#303030",
   "outline": "#ffffff",
   "eyeRing": "#d9a441",
-  "eyeFill": "#060606"
+  "eyeFill": "#060606",
+  "light": "#3a3d45",
+  "nose": "#4a4147",
+  "mouth": "#4a4147"
 }

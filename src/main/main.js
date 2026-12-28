@@ -23,14 +23,14 @@ let settings = { enabled: true, cat: 'negro', scale: 0.5, hideArrow: false, yarn
 let cats = [];
 const readSettings = () => { try { settings = { ...settings, ...JSON.parse(fs.readFileSync(settingsFile(), 'utf8')) }; } catch { /* primera vez */ } };
 const save = () => fs.writeFileSync(settingsFile(), JSON.stringify(settings, null, 2));
-const state = () => ({ ...settings, cats, showDot: WIN && settings.hideArrow });
+const state = () => ({ ...settings, cats });
 
-let overlay, yarnWin, studio, tray, helper, ticker;
+let overlay, dotWin, yarnWin, studio, tray, helper, ticker;
 const send = (ch, ...a) => { for (const w of [overlay, studio, yarnWin]) if (w && !w.isDestroyed()) w.webContents.send(ch, ...a); };
 const input = (type, v) => { if (overlay && !overlay.isDestroyed()) overlay.webContents.send('input', type, v); };
 const changed = () => { save(); send('state', state()); buildTray(); };
 
-// ---------- ventana que sigue al puntero ----------
+// ---------- ventana del gato (se mueve con él; el gato persigue al puntero) ----------
 const sizeFor = (s) => Math.round(2 * 240 * s);
 function makeOverlay() {
   const s = sizeFor(settings.scale);
@@ -44,18 +44,37 @@ function makeOverlay() {
   if (MAC) overlay.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   overlay.loadFile(path.join(ROOT, 'src/overlay/index.html'));
   overlay.once('ready-to-show', () => overlay?.showInactive());
+  overlay.webContents.on('did-finish-load', () => { const p = screen.getCursorScreenPoint(); input('pointer', [p.x, p.y]); });
+  if (WIN && settings.hideArrow) makeDot();
   let last = { x: NaN, y: NaN }, top = 0;
   ticker = setInterval(() => {
     const p = screen.getCursorScreenPoint();
     if (p.x !== last.x || p.y !== last.y) {
-      const size = sizeFor(settings.scale);
-      overlay.setBounds({ x: Math.round(p.x - size / 2), y: Math.round(p.y - size / 2), width: size, height: size });
-      if (!Number.isNaN(last.x)) input('move', [p.x - last.x, p.y - last.y]);
+      input('pointer', [p.x, p.y]);
+      dotWin?.setBounds({ x: p.x - DOT / 2, y: p.y - DOT / 2, width: DOT, height: DOT });
       last = p;
     }
     if (++top % 125 === 0) overlay.moveTop(); // por si otra ventana "siempre visible" lo tapa
   }, 8);
 }
+
+ipcMain.on('place', (e, x, y) => {
+  if (!overlay || e.sender !== overlay.webContents || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  const size = sizeFor(settings.scale);
+  overlay.setBounds({ x: Math.round(x), y: Math.round(y), width: size, height: size });
+});
+
+// Con la flecha oculta, un punto marca dónde vas a hacer click.
+const DOT = 40; // Windows no admite ventanas mucho más pequeñas
+function makeDot() {
+  dotWin = new BrowserWindow({
+    width: DOT, height: DOT, transparent: true, frame: false, resizable: false, hasShadow: false, focusable: false, skipTaskbar: true,
+    alwaysOnTop: true, fullscreenable: false, thickFrame: false, backgroundColor: '#00000000', webPreferences: { backgroundThrottling: false },
+  });
+  dotWin.setIgnoreMouseEvents(true); dotWin.setAlwaysOnTop(true, 'screen-saver');
+  dotWin.loadFile(path.join(ROOT, 'src/overlay/dot.html'));
+}
+function closeDot() { dotWin?.destroy(); dotWin = null; }
 
 // ---------- clicks, rueda y teclas de volumen ----------
 let hook;
@@ -116,7 +135,7 @@ ipcMain.on('yarn', (_e, w) => { if (ball) ball.held = w === 'grab'; });
 
 // ---------- encender / apagar ----------
 function start() { if (overlay) return; makeOverlay(); startHook(); startHelper(); if (settings.yarn) makeYarn(); }
-function stop() { clearInterval(ticker); stopHook(); stopHelper(); closeYarn(); overlay?.destroy(); overlay = null; }
+function stop() { clearInterval(ticker); stopHook(); stopHelper(); closeYarn(); closeDot(); overlay?.destroy(); overlay = null; }
 function setEnabled(v) { settings.enabled = v; v ? start() : stop(); changed(); }
 
 function openStudio() {
@@ -140,7 +159,7 @@ function buildTray() {
     ] },
     { label: 'Tamaño', submenu: [['Pequeño', 0.38], ['Mediano', 0.5], ['Grande', 0.75]].map(([label, v]) => ({ label, type: 'radio', checked: settings.scale === v, click: () => { settings.scale = v; if (overlay) { stop(); start(); } changed(); } })) },
     { label: 'Ovillo de lana', type: 'checkbox', checked: settings.yarn, click: () => { settings.yarn = !settings.yarn; settings.yarn && settings.enabled ? makeYarn() : closeYarn(); changed(); } },
-    ...(WIN ? [{ label: 'Ocultar la flecha del mouse', type: 'checkbox', checked: settings.hideArrow, click: () => { settings.hideArrow = !settings.hideArrow; helper?.stdin.write(settings.hideArrow ? 'hide\n' : 'show\n'); changed(); } }] : []),
+    ...(WIN ? [{ label: 'Ocultar la flecha del mouse', type: 'checkbox', checked: settings.hideArrow, click: () => { settings.hideArrow = !settings.hideArrow; helper?.stdin.write(settings.hideArrow ? 'hide\n' : 'show\n'); if (overlay) settings.hideArrow ? makeDot() : closeDot(); changed(); } }] : []),
     { label: 'Ver animaciones…', click: openStudio },
     { type: 'separator' },
     { label: 'Abrir al iniciar sesión', type: 'checkbox', checked: login, enabled: app.isPackaged, click: () => { app.setLoginItemSettings({ openAtLogin: !login }); buildTray(); } },

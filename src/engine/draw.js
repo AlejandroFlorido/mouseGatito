@@ -66,8 +66,9 @@ export function drawCat(ctx, { pose, heading, cat, fx = {}, bones = false, shado
     const p = new Path2D();
     for (const c of g.chains) chainPath(p, c);
     ctx.fillStyle = fill; ctx.fill(p);
+    if (cat.light && g.name !== 'tail') sheen(ctx, m, g, p, cat);
     if (cat.stripes) stripes(ctx, m, g, cat);
-    if (g.name === 'head') drawFace(ctx, m, cat, pose, fx);
+    if (g.name === 'head') { ctx.save(); ctx.clip(p); drawFace(ctx, m, cat, pose, fx); ctx.restore(); }
   }
   if (bones) drawBones(ctx, m);
   if (fx.impact && !away) drawImpact(ctx, m, fx.impact);
@@ -79,6 +80,19 @@ export function drawCat(ctx, { pose, heading, cat, fx = {}, bones = false, shado
   return m;
 }
 
+/** Luz suave desde arriba a la izquierda: da volumen sin perder el aspecto de sticker. */
+function sheen(ctx, m, g, path, cat) {
+  const spot = (x, y, r, a) => {
+    const k = ctx.createRadialGradient(x, y, 0, x, y, r);
+    k.addColorStop(0, cat.light); k.addColorStop(0.45, cat.light + '88'); k.addColorStop(1, cat.light + '00');
+    ctx.globalAlpha = a; ctx.fillStyle = k; ctx.fill(path);
+  };
+  ctx.save();
+  // Tronco, cuello y patas comparten las mismas luces: donde se solapan no queda costura.
+  spot(m.headPt.s[0] - 7, m.headPt.s[1] - 17, 40, 1);
+  if (g.name !== 'head') for (const i of [2, 5]) { const q = m.spine[i]; spot(q.s[0] - 4, q.s[1] - q.r * 0.55, q.r * 1.15, 0.5); }
+  ctx.restore();
+}
 function stripes(ctx, m, g, cat) {
   ctx.save();
   ctx.strokeStyle = cat.stripes; ctx.lineWidth = 4;
@@ -94,7 +108,7 @@ function stripes(ctx, m, g, cat) {
       const c = m.spine[i], pts = [];
       for (let a = -78; a <= 78; a += 12) {
         const s = Math.sin(a * TAU / 360), k = Math.cos(a * TAU / 360);
-        const n = m.dir([up[0] * k, s, up[2] * k]);
+        const n = m.dir([up[0] * k, s, up[2] * k], cx + ((rx - cx) * i) / 6);
         pts.push({ s: m.proj([c.w[0] + n[0] * c.r * 0.97, c.w[1] + n[1] * c.r * 0.97, c.w[2] + n[2] * c.r * 0.97]), vis: m.near(n) });
       }
       line(pts);
@@ -130,19 +144,28 @@ function drawFace(ctx, m, cat, pose, fx) {
   }
   const on = (f, fn) => { if (f.vis < 0.04) return; ctx.save(); ctx.transform(f.u[0], f.u[1], -f.v[0], -f.v[1], f.s[0], f.s[1]); fn(); ctx.restore(); };
   ctx.lineCap = 'round';
-  for (const s of [1, -1]) on(m.face(s * 23, -1), () => {
+  for (const s of [1, -1]) on(m.face(s * 23, -1, 36), () => {
     ctx.strokeStyle = cat.eyeRing; ctx.lineWidth = 3.2;
     ctx.beginPath();
     if (pose.happy > 0.5) { ctx.arc(0, 4, 8, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
     else if (pose.eye < 0.25) { ctx.arc(0, -4, 8, Math.PI * 0.15, Math.PI * 0.85); ctx.stroke(); }
     else {
-      ctx.ellipse(0, 0, 8.2, 9.2 * pose.eye, 0, 0, TAU);
-      ctx.fillStyle = cat.eyeFill; ctx.fill(); ctx.stroke();
+      const e = pose.eye, iris = ctx.createRadialGradient(0, 4, 1, 0, 0, 11);
+      iris.addColorStop(0, tint(cat.eyeRing, 0.45)); iris.addColorStop(0.6, cat.eyeRing); iris.addColorStop(1, tint(cat.eyeRing, -0.35));
+      ctx.ellipse(0, 0, 8.8, 9.8 * e, 0, 0, TAU);
+      ctx.fillStyle = iris; ctx.fill(); ctx.strokeStyle = tint(cat.eyeRing, -0.45); ctx.lineWidth = 1; ctx.stroke(); ctx.clip();
+      const gx = Math.max(-1.8, Math.min(1.8, pose.hyaw / 18)); // la pupila acompaña a la mirada
+      ctx.beginPath(); ctx.ellipse(gx, 0, 5.4, 7 * e, 0, 0, TAU); ctx.fillStyle = cat.eyeFill; ctx.fill();
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(gx - 2.2, -3.2 * e, 2.1 * Math.min(1, e + 0.2), 0, TAU); ctx.fill();
     }
   });
   if (cat.nose) on(m.face(0, -14, 38), () => {
     ctx.fillStyle = cat.nose; ctx.beginPath(); ctx.moveTo(-3.6, -2); ctx.lineTo(3.6, -2); ctx.lineTo(0, 2.6); ctx.closePath(); ctx.fill();
     ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.strokeStyle = cat.nose; ctx.stroke();
+  });
+  if (pose.mouth <= 0.1) on(m.face(0, -20, 38), () => {
+    ctx.strokeStyle = cat.mouth ?? cat.line; ctx.lineWidth = 1.7; ctx.beginPath();
+    ctx.arc(-3, 0, 3, 0.1 * Math.PI, 0.95 * Math.PI); ctx.moveTo(5.8, 1); ctx.arc(3, 0, 3, 0.05 * Math.PI, 0.9 * Math.PI); ctx.stroke();
   });
   if (pose.mouth > 0.1) on(m.face(0, -21, 37), () => {
     const k = pose.mouth;
@@ -159,6 +182,8 @@ function drawFace(ctx, m, cat, pose, fx) {
     }
   });
 }
+/** Aclara (k > 0) u oscurece (k < 0) un color. */
+const tint = (hex, k) => { const n = parseInt(hex.slice(1), 16), t = k > 0 ? 255 : 0, a = Math.abs(k); return `rgb(${[n >> 16, (n >> 8) & 255, n & 255].map((c) => Math.round(c + (t - c) * a)).join()})`; };
 export const luma = (hex) => { const n = parseInt(hex.slice(1), 16); return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255; };
 
 // Trazo oscuro con halo blanco: se lee sobre cualquier fondo.

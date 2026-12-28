@@ -2,32 +2,33 @@ import { Cat } from '../engine/cat.js';
 import { drawCat } from '../engine/draw.js';
 
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
-const cat = new Cat();
 let st = await window.gatito.getState();
+const cat = new Cat({ scale: st.scale });
 window.gatito.onState((s) => { st = s; });
 window.gatito.onInput((type, v) => {
-  if (type === 'move') cat.move(...v);
+  if (type === 'pointer') cat.pointer(...v);
   else if (type === 'busy') cat.busy = v;
   else cat[type]?.(v);
 });
 
-let last = performance.now(), skip = 0;
+const FOOT = 0.7; // altura de los pies dentro de la ventana
+let last = performance.now(), skip = 0, sent = '';
 function frame(now) {
   requestAnimationFrame(frame);
   // Quieto: menos cuadros por segundo para no gastar batería.
-  const rest = cat.still > 1.5 && !cat.oneShot && cat.accX === 0 && cat.accY === 0;
-  if (rest && now - skip < (cat.anim === 'sleep' ? 80 : 40)) return;
+  const rest = cat.still > 1.5 && !cat.oneShot && !cat.off && cat.accX === 0 && cat.accY === 0;
+  if (rest && now - skip < (cat.anim === 'sleep' ? 48 : 30)) return;
   skip = now;
   cat.update((now - last) / 1000); last = now;
-  const d = devicePixelRatio, w = Math.round(innerWidth * d), h = Math.round(innerHeight * d);
+  if (!cat.ptr) return;
+  // Main mueve la ventana en píxeles enteros; la fracción que falta se compensa al dibujar.
+  const W = innerWidth, H = innerHeight, x = Math.round(cat.x - W / 2), y = Math.round(cat.y - H * FOOT), key = x + ',' + y;
+  if (key !== sent) { sent = key; window.gatito.place(x, y); }
+  const d = devicePixelRatio, w = Math.round(W * d), h = Math.round(H * d);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
-  const k = st.scale * d, [ox, oy] = cat.offset();
-  if (st.showDot) {
-    ctx.beginPath(); ctx.arc(w / 2, h / 2, 3 * d, 0, 7); ctx.fillStyle = 'rgba(110,110,110,.85)'; ctx.fill();
-    ctx.lineWidth = d; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.stroke();
-  }
-  ctx.setTransform(k, 0, 0, k, w / 2 - ox * k, h / 2 - oy * k);
+  const k = st.scale * d;
+  ctx.setTransform(k, 0, 0, k, (cat.x - x) * d, (cat.y - y) * d);
   drawCat(ctx, { pose: cat.pose, fx: cat.fx, heading: cat.heading, cat: st.cats.find((c) => c.id === st.cat) ?? st.cats[0] });
 }
 requestAnimationFrame(frame);

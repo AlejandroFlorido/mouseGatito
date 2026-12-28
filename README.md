@@ -8,7 +8,7 @@ Trae tres colores: **negro**, **blanco** y **gris**.
 
 | Tú haces | El gato |
 | --- | --- |
-| Mover el mouse | Camina o corre, en 8 direcciones |
+| Mover el mouse | Camina o corre, girando en cualquier dirección |
 | Click izquierdo | Golpea con su pata izquierda |
 | Click derecho | Golpea con su pata derecha |
 | Click central | Golpea con las dos |
@@ -65,6 +65,7 @@ Crea un archivo en `cats/`, por ejemplo `cats/naranja.json`. Aparece solo en el 
   "order": 4,
   "body": "#f08a33",
   "shade": "#dd7420",
+  "light": "#ffb066",
   "line": "#a3500f",
   "outline": "#ffffff",
   "eyeRing": "#ffffff",
@@ -75,7 +76,7 @@ Crea un archivo en `cats/`, por ejemplo `cats/naranja.json`. Aparece solo en el 
 }
 ```
 
-`shade`, `nose`, `innerEar` y `stripes` son opcionales. Con la app ya instalada, usa **Color → Agregar colores…** y luego **Recargar colores**.
+`shade`, `light` (brillo), `mouth`, `nose`, `innerEar` y `stripes` son opcionales. Con la app ya instalada, usa **Color → Agregar colores…** y luego **Recargar colores**.
 
 ## Permisos y privacidad
 

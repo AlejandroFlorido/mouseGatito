@@ -4,8 +4,8 @@ import { drawCat } from '../engine/draw.js';
 import { drawYarn } from '../engine/yarn.js';
 
 const $ = (q) => document.querySelector(q), cv = $('#c'), ctx = cv.getContext('2d');
-let st = await window.gatito.getState(), tab = 'mech', anim = 'idle', t = 0, speed = 1, paused = false, bones = false, heading = -135;
-const cat = new Cat(), ptr = { x: 300, y: 250 }, ball = { x: 460, y: 300, vx: 0, vy: 0, r: 17, spin: 0, held: false };
+let st = await window.gatito.getState(), tab = 'mech', anim = 'idle', t = 0, speed = 1, paused = false, bones = false, heading = -135, shown = -135;
+const cat = new Cat({ x: 300, y: 250 }), ptr = { x: 300, y: 250 }, ball = { x: 460, y: 300, vx: 0, vy: 0, r: 17, spin: 0, held: false };
 const sheet = { cv: document.createElement('canvas'), key: '' }; sheet.ctx = sheet.cv.getContext('2d');
 const cur = () => st.cats.find((c) => c.id === st.cat) ?? st.cats[0];
 const FPS = 24, frames = () => Math.round(ANIMS[anim].dur * FPS);
@@ -14,7 +14,7 @@ const btn = (label, on, fn) => { const b = document.createElement('button'); b.t
 function ui() {
   $('#cats').replaceChildren(...st.cats.map((c) => btn(c.name, c.id === st.cat, () => window.gatito.setCat(c.id))));
   document.querySelectorAll('#tabs button').forEach((b) => { b.classList.toggle('on', b.dataset.tab === tab); b.onclick = () => { tab = b.dataset.tab; ui(); }; });
-  $('#mech').hidden = tab !== 'mech'; $('#hint').hidden = tab !== 'play'; cv.style.cursor = tab === 'play' ? 'none' : '';
+  $('#mech').hidden = tab !== 'mech'; $('#hint').hidden = tab !== 'play'; cv.style.cursor = '';
   $('#anims').replaceChildren(...Object.entries(ANIMS).map(([k, a]) => btn(a.name, k === anim, () => { anim = k; t = 0; paused = false; ui(); })));
   $('#dirs').replaceChildren(...[['↖', 135], ['↑', 90], ['↗', 45], ['←', 180], ['', null], ['→', 0], ['↙', -135], ['↓', -90], ['↘', -45]].map(([l, h]) => {
     const b = btn(l, h === heading, () => { heading = h; ui(); }); if (h === null) b.style.visibility = 'hidden'; return b;
@@ -30,7 +30,7 @@ $('#scrub').oninput = (e) => { paused = true; t = e.target.value * ANIMS[anim].d
 window.gatito.onState((s) => { st = s; ui(); });
 
 const playing = () => tab === 'play', B = ['left', 'middle', 'right'];
-cv.addEventListener('pointermove', (e) => { if (playing()) cat.move(e.offsetX - ptr.x, e.offsetY - ptr.y); ptr.x = e.offsetX; ptr.y = e.offsetY; });
+cv.addEventListener('pointermove', (e) => { if (playing()) cat.pointer(e.offsetX, e.offsetY); ptr.x = e.offsetX; ptr.y = e.offsetY; });
 cv.addEventListener('mousedown', (e) => { e.preventDefault(); if (!playing()) return; cat.down(B[e.button]); if (e.button === 0 && Math.hypot(ptr.x - ball.x, ptr.y - ball.y) < 34) ball.held = true; });
 addEventListener('mouseup', (e) => { cat.up(B[e.button]); ball.held = false; });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -55,12 +55,12 @@ function frame(now) {
   if (!paused) t = (t + dt * speed) % ANIMS[anim].dur;
   if (playing()) {
     cat.update(dt); stepBall(dt, w, h); drawYarn(ctx, ball.x, ball.y, ball.r, ball.spin);
-    const [ox, oy] = cat.offset(), k = 0.5;
-    cell(ptr.x - ox * k, ptr.y - oy * k, k, d, { pose: cat.pose, fx: cat.fx, heading: cat.heading });
+    cell(cat.x, cat.y, cat.scale, d, { pose: cat.pose, fx: cat.fx, heading: cat.heading });
   } else if (tab === 'mech') {
-    const k = Math.min(w / 420, h / 260, 2.2), { pose, fx } = ANIMS[anim].fn(t, facing(heading));
+    const k = Math.min(w / 420, h / 260, 2.2), { pose, fx } = ANIMS[anim].fn(t, facing(shown));
+    shown += (((((heading - shown + 180) % 360) + 360) % 360) - 180) * (1 - Math.exp(-dt * 9));
     ctx.fillStyle = '#dadad6'; ctx.beginPath(); ctx.ellipse(w / 2, h * 0.8, 130 * k, 50 * k, 0, 0, 7); ctx.fill();
-    cell(w / 2, h * 0.8, k, d, { pose, fx, heading, bones });
+    cell(w / 2, h * 0.8, k, d, { pose, fx, heading: shown, bones });
     if (!paused) $('#scrub').value = t / ANIMS[anim].dur;
     $('#frame').textContent = `Cuadro ${Math.min(frames(), Math.floor(t * FPS) + 1)} de ${frames()}`;
   } else {

@@ -1,7 +1,7 @@
 {
   "name": "mouse-gatito",
   "productName": "Mouse Gatito",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Un gatito que acompaña a tu cursor en Windows y macOS",
   "type": "module",
   "main": "src/main/main.js",

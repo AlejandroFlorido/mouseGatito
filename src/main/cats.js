@@ -4,7 +4,7 @@ import path from 'node:path';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 const REQUIRED = ['body', 'line', 'outline', 'eyeRing', 'eyeFill'];
-const OPTIONAL = ['shade', 'nose', 'innerEar', 'stripes', 'spinner'];
+const OPTIONAL = ['shade', 'light', 'mouth', 'nose', 'innerEar', 'stripes', 'spinner'];
 
 export function validateCat(c) {
   if (!c || typeof c !== 'object') return 'no es un objeto JSON';
