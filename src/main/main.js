@@ -50,7 +50,7 @@ function makeOverlay() {
   ticker = setInterval(() => {
     const p = screen.getCursorScreenPoint();
     if (p.x !== last.x || p.y !== last.y) {
-      input('pointer', [p.x, p.y]);
+      input('pointer', [p.x, p.y]); toYarn('pointer', [p.x, p.y]);
       dotWin?.setBounds({ x: p.x - DOT / 2, y: p.y - DOT / 2, width: DOT, height: DOT });
       last = p;
     }
@@ -59,8 +59,16 @@ function makeOverlay() {
 }
 
 ipcMain.on('place', (e, x, y) => {
-  if (!overlay || e.sender !== overlay.webContents || !Number.isFinite(x) || !Number.isFinite(y)) return;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return;
+  if (yarnWin && e.sender === yarnWin.webContents) {
+    const s = yarnSize(), c = { x: Math.round(x + s / 2), y: Math.round(y + s / 2) }, a = screen.getDisplayNearestPoint(c).workArea, key = JSON.stringify(a);
+    yarnWin.setBounds({ x: Math.round(x), y: Math.round(y), width: s, height: s });
+    if (key !== yarnArea) { yarnArea = key; toYarn('area', a); }
+    return;
+  }
+  if (!overlay || e.sender !== overlay.webContents) return;
   const size = sizeFor(settings.scale);
+  toYarn('cat', [x + size / 2, y + size * 0.7]);
   overlay.setBounds({ x: Math.round(x), y: Math.round(y), width: size, height: size });
 });
 
@@ -104,34 +112,22 @@ function startHelper() {
 const stopHelper = () => { helper?.stdin.end('quit\n'); helper = null; };
 
 // ---------- ovillo ----------
-const Y = 72;
-let ball = null, yarnTimer;
+let yarnArea = ''; // pantalla en la que está el ovillo
+const yarnSize = () => Math.round(440 * settings.scale);
+const toYarn = (type, v) => { if (yarnWin && !yarnWin.isDestroyed()) yarnWin.webContents.send('input', type, v); };
 function makeYarn() {
-  const a = screen.getPrimaryDisplay().workArea;
-  ball = { x: a.x + a.width * 0.7, y: a.y + a.height * 0.6, vx: 0, vy: 0, held: false };
+  const s = yarnSize(), a = screen.getPrimaryDisplay().workArea;
   yarnWin = new BrowserWindow({
-    width: Y, height: Y, x: Math.round(ball.x), y: Math.round(ball.y), transparent: true, frame: false, resizable: false, hasShadow: false, focusable: false,
-    skipTaskbar: true, alwaysOnTop: true, fullscreenable: false, backgroundColor: '#00000000', webPreferences: { preload, backgroundThrottling: false },
+    width: s, height: s, x: Math.round(a.x + a.width * 0.7 - s / 2), y: Math.round(a.y + a.height * 0.6 - s / 2), transparent: true, frame: false, resizable: false,
+    hasShadow: false, focusable: false, skipTaskbar: true, alwaysOnTop: true, fullscreenable: false, enableLargerThanScreen: true, backgroundColor: '#00000000', webPreferences: { preload, backgroundThrottling: false },
   });
+  yarnWin.setIgnoreMouseEvents(true);
+  if (MAC) yarnWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   yarnWin.loadFile(path.join(ROOT, 'src/yarn/index.html'));
-  yarnTimer = setInterval(() => {
-    const b = ball, dt = 0.016, ox = b.x, oy = b.y;
-    if (b.held) {
-      const p = screen.getCursorScreenPoint(), k = 0.35;
-      b.x += (p.x - Y / 2 - b.x) * k; b.y += (p.y - Y / 2 - b.y) * k;
-      b.vx = b.vx * 0.7 + ((b.x - ox) / dt) * 0.3; b.vy = b.vy * 0.7 + ((b.y - oy) / dt) * 0.3;
-    } else if (Math.hypot(b.vx, b.vy) > 4) {
-      b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 0.965; b.vy *= 0.965;
-      const w = screen.getDisplayNearestPoint({ x: Math.round(b.x), y: Math.round(b.y) }).workArea;
-      if (b.x < w.x || b.x > w.x + w.width - Y) { b.vx *= -0.7; b.x = Math.max(w.x, Math.min(b.x, w.x + w.width - Y)); }
-      if (b.y < w.y || b.y > w.y + w.height - Y) { b.vy *= -0.7; b.y = Math.max(w.y, Math.min(b.y, w.y + w.height - Y)); }
-    } else return;
-    yarnWin.setBounds({ x: Math.round(b.x), y: Math.round(b.y), width: Y, height: Y });
-    yarnWin.webContents.send('yarn-spin', b.x - ox);
-  }, 16);
+  yarnWin.webContents.on('did-finish-load', () => { const p = screen.getCursorScreenPoint(); toYarn('pointer', [p.x, p.y]); toYarn('area', a); });
 }
-function closeYarn() { clearInterval(yarnTimer); yarnWin?.destroy(); yarnWin = null; }
-ipcMain.on('yarn', (_e, w) => { if (ball) ball.held = w === 'grab'; });
+function closeYarn() { yarnWin?.destroy(); yarnWin = null; yarnArea = ''; }
+ipcMain.on('yarn', (_e, w) => { if (yarnWin && !yarnWin.isDestroyed()) yarnWin.setIgnoreMouseEvents(w !== 'over'); });
 
 // ---------- encender / apagar ----------
 function start() { if (overlay) return; makeOverlay(); startHook(); startHelper(); if (settings.yarn) makeYarn(); }

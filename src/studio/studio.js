@@ -1,11 +1,11 @@
 import { Cat } from '../engine/cat.js';
 import { ANIMS, facing } from '../engine/animations.js';
 import { drawCat } from '../engine/draw.js';
-import { drawYarn } from '../engine/yarn.js';
+import { Yarn, drawYarn } from '../engine/yarn.js';
 
 const $ = (q) => document.querySelector(q), cv = $('#c'), ctx = cv.getContext('2d');
 let st = await window.gatito.getState(), tab = 'mech', anim = 'idle', t = 0, speed = 1, paused = false, bones = false, heading = -135, shown = -135;
-const cat = new Cat({ x: 300, y: 250 }), ptr = { x: 300, y: 250 }, ball = { x: 460, y: 300, vx: 0, vy: 0, r: 17, spin: 0, held: false };
+const cat = new Cat({ x: 300, y: 250 }), ptr = { x: 300, y: 250 }, ball = new Yarn({ x: 460, y: 300, r: 18 });
 const sheet = { cv: document.createElement('canvas'), key: '' }; sheet.ctx = sheet.cv.getContext('2d');
 const cur = () => st.cats.find((c) => c.id === st.cat) ?? st.cats[0];
 const FPS = 24, frames = () => Math.round(ANIMS[anim].dur * FPS);
@@ -31,18 +31,12 @@ window.gatito.onState((s) => { st = s; ui(); });
 
 const playing = () => tab === 'play', B = ['left', 'middle', 'right'];
 cv.addEventListener('pointermove', (e) => { if (playing()) cat.pointer(e.offsetX, e.offsetY); ptr.x = e.offsetX; ptr.y = e.offsetY; });
-cv.addEventListener('mousedown', (e) => { e.preventDefault(); if (!playing()) return; cat.down(B[e.button]); if (e.button === 0 && Math.hypot(ptr.x - ball.x, ptr.y - ball.y) < 34) ball.held = true; });
-addEventListener('mouseup', (e) => { cat.up(B[e.button]); ball.held = false; });
+cv.addEventListener('mousedown', (e) => { e.preventDefault(); if (!playing()) return; cat.down(B[e.button]); if (e.button === 0 && ball.over(ptr, 1.5)) ball.grab(); });
+addEventListener('mouseup', (e) => { cat.up(B[e.button]); ball.drop(); });
 cv.addEventListener('contextmenu', (e) => e.preventDefault());
 cv.addEventListener('wheel', (e) => playing() && cat.wheel(e.deltaY), { passive: true });
 addEventListener('keydown', (e) => { if (playing() && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) cat.volume(e.key === 'ArrowUp' ? 1 : -1); });
 
-function stepBall(dt, w, h) {
-  const ox = ball.x;
-  if (ball.held) { const nx = ball.x + (ptr.x - ball.x) * 0.4, ny = ball.y + (ptr.y - ball.y) * 0.4; ball.vx = (nx - ball.x) / dt; ball.vy = (ny - ball.y) / dt; ball.x = nx; ball.y = ny; }
-  else { ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.vx *= 0.96; ball.vy *= 0.96; if (ball.x < 20 || ball.x > w - 20) ball.vx *= -0.7; if (ball.y < 20 || ball.y > h - 20) ball.vy *= -0.7; ball.x = Math.max(20, Math.min(w - 20, ball.x)); ball.y = Math.max(20, Math.min(h - 20, ball.y)); }
-  ball.spin += (ball.x - ox) / ball.r;
-}
 const cell = (x, y, k, d, o) => { ctx.setTransform(d * k, 0, 0, d * k, x * d, y * d); drawCat(ctx, { cat: cur(), ...o }); };
 
 let last = performance.now();
@@ -54,7 +48,8 @@ function frame(now) {
   ctx.setTransform(d, 0, 0, d, 0, 0); ctx.clearRect(0, 0, w, h);
   if (!paused) t = (t + dt * speed) % ANIMS[anim].dur;
   if (playing()) {
-    cat.update(dt); stepBall(dt, w, h); drawYarn(ctx, ball.x, ball.y, ball.r, ball.spin);
+    cat.update(dt); ball.area = { x: 0, y: 0, width: w, height: h };
+    ball.update(dt, ptr, { x: cat.x, y: cat.y, vx: cat.px.v, vy: cat.py.v, scale: cat.scale }); drawYarn(ctx, ball);
     cell(cat.x, cat.y, cat.scale, d, { pose: cat.pose, fx: cat.fx, heading: cat.heading });
   } else if (tab === 'mech') {
     const k = Math.min(w / 420, h / 260, 2.2), { pose, fx } = ANIMS[anim].fn(t, facing(shown));

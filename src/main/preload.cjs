@@ -7,5 +7,4 @@ contextBridge.exposeInMainWorld('gatito', {
   setCat: (id) => ipcRenderer.send('set-cat', String(id)),
   place: (x, y) => ipcRenderer.send('place', Number(x), Number(y)),
   yarn: (what) => ipcRenderer.send('yarn', String(what)),
-  onYarn: on('yarn-spin'),
 });

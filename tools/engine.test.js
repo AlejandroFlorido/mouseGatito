@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Cat, wrap } from '../src/engine/cat.js';
 import { ANIMS, facing } from '../src/engine/animations.js';
 import { KEYS, build, REST } from '../src/engine/rig.js';
+import { Yarn } from '../src/engine/yarn.js';
 import { loadCats, validateCat } from '../src/main/cats.js';
 
 const mk = () => { const c = new Cat({ scale: 0.5 }); c.pointer(500, 500); run(c, 0.8); return c; };
@@ -72,4 +73,23 @@ test('colores: vienen los tres y se rechazan archivos malos', () => {
   const cats = loadCats(path.join(import.meta.dirname, '../cats')); assert.deepEqual(cats.map((c) => c.id), ['negro', 'blanco', 'gris']);
   for (const c of cats) assert.equal(validateCat(c), null);
   assert.ok(validateCat({ ...cats[0], body: 'red' })); assert.ok(validateCat({ ...cats[0], id: '../x' })); assert.ok(validateCat(null));
+});
+
+const roll = (b, s, ptr, cat, each = () => {}) => { for (let i = 0; i < s * 60; i++) { b.update(1 / 60, ptr?.(i / 60), cat?.(i / 60)); each(); } };
+test('ovillo: lanzado rueda, rebota dentro del área y se detiene', () => {
+  const area = { x: 0, y: 0, width: 800, height: 600 }, b = new Yarn({ x: 400, y: 300, area }); let hop = 0;
+  b.grab(); roll(b, 0.3, (t) => ({ x: 400 + 1500 * t, y: 300 })); b.drop(); const axis = [...b.axes[0]];
+  roll(b, 8, null, null, () => { hop = Math.max(hop, b.z); assert.ok(b.x >= 0 && b.x <= 800 && b.y >= 0 && b.y <= 600); });
+  assert.ok(hop > 3, 'salta'); assert.ok(b.asleep, 'se detiene'); assert.notDeepEqual(b.axes[0], axis);
+  const [X, Y] = b.axes; assert.ok(Math.abs(Math.hypot(...X) - 1) < 1e-6 && Math.abs(X[0] * Y[0] + X[1] * Y[1] + X[2] * Y[2]) < 1e-6);
+});
+test('ovillo: una vuelta completa al recorrer su circunferencia', () => {
+  const b = new Yarn({ x: 0, y: 0, r: 17 }), z0 = [...b.axes[2]]; b.vx = 400;
+  let ang = 0, prev = z0; roll(b, 0.6, null, null, () => { ang += Math.acos(Math.min(1, prev.reduce((s, c, i) => s + c * b.axes[2][i], 0))); prev = [...b.axes[2]]; });
+  assert.ok(Math.abs(ang - b.x / 17) < 0.1, `${ang} vs ${b.x / 17}`);
+});
+test('ovillo: el gato lo empuja al pasar, quieto no, y la hebra no se estira', () => {
+  const b = new Yarn({ x: 300, y: 300 }); roll(b, 1, null, () => ({ x: 290, y: 300, vx: 0, vy: 0, scale: 0.5 })); assert.equal(b.x, 300);
+  roll(b, 0.8, null, (t) => ({ x: 150 + 350 * t, y: 310, vx: 350, vy: 0, scale: 0.5 }), () => { for (let i = 1; i < b.rope.length; i++) assert.ok(Math.hypot(b.rope[i].x - b.rope[i - 1].x, b.rope[i].y - b.rope[i - 1].y) < b.r * 0.8); });
+  assert.ok(b.x > 340, `x=${b.x}`);
 });
